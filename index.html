@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="es">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Banco FinanRed | Simulación</title>
+<style>
+:root{color-scheme:light;font:16px/1.55 system-ui;color:#17314a;background:#edf3f7}body{max-width:850px;margin:32px auto;padding:0 20px}header{padding:24px 30px;background:#153049;color:white;border-radius:12px}h1,h2,p{margin:0 0 9px}main{display:grid;gap:15px;margin-top:16px}section{background:white;padding:20px 26px;border:1px solid #cedde7;border-radius:12px}select,button{font:inherit;padding:8px 10px;border-radius:6px;border:1px solid #6f8da0}select{max-width:100%}button{background:#075f61;color:white;border:0;margin:8px 4px 0 0}button:disabled{background:#e0e9ee;color:#505c65}button:focus-visible,select:focus-visible{outline:3px solid #e39f55}ol{padding-left:28px;margin:4px 0}#status{font-weight:700;color:#075f61}
+</style>
+<header><p>Banco FinanRed · Entorno de demostración</p><h1>Apertura de cuentas</h1><p>Portal, validación, firma y alta simuladas con datos ficticios.</p></header>
+<main>
+<section>
+<label for="scenario">Caso de prueba</label>
+<select id="scenario"><option value="ok">Flujo exitoso</option><option value="hold">Identidad observada</option><option value="api">Servicio de validación intermitente</option><option value="core">Core intermitente</option></select>
+<div><button id="start">Crear solicitud</button><button id="check" disabled>Validar</button><button id="sign" disabled>Firmar</button><button id="open" disabled>Confirmar alta</button><button id="reset">Reiniciar</button></div>
+</section>
+<section><h2>Estado de la solicitud</h2><p id="status" role="status">Sin solicitud</p><p id="account"></p></section>
+<section><h2>Bitácora de auditoría</h2><ol id="log" aria-live="polite"></ol></section>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let state = 'new';
+let retries = new Set();
+let request = 0;
+let branch;
+const actions = {new:['start'], received:['check'], validationPending:['check'], checked:['sign'], signed:['open'], corePending:['open']};
+
+function render(next, description) {
+  state = next;
+  $('status').textContent = description;
+  for (const id of ['start','check','sign','open']) $(id).disabled = !(actions[state] || []).includes(id);
+  $('scenario').disabled = state !== 'new';
+}
+function record(message) {
+  const entry = document.createElement('li');
+  entry.textContent = new Date().toLocaleTimeString('es-CL') + ' · SOL-DEMO-' + String(request).padStart(3,'0') + ' · ' + message;
+  $('log').append(entry);
+}
+function retryRequired(step) {
+  if (branch !== step || retries.has(step)) return false;
+  retries.add(step);
+  return true;
+}
+$('start').onclick = () => {
+  request++;
+  branch = $('scenario').value;
+  record('Portal recibió datos de prueba y generó acuse');
+  render('received','Solicitud recibida');
+};
+$('check').onclick = () => {
+  if (branch === 'hold') {
+    record('Regla de identidad envió el caso a revisión manual');
+    render('hold','Revisión manual requerida');
+  } else if (retryRequired('api')) {
+    record('Adaptador temporalmente no disponible. Se conserva la solicitud');
+    render('validationPending','Validación pendiente. Reintente Validar');
+  } else {
+    record('Adaptadores ficticios validaron identidad y antecedentes');
+    render('checked','Validación aprobada');
+  }
+};
+$('sign').onclick = () => {
+  record('Se registró firma simulada y referencia de contrato');
+  render('signed','Contrato firmado en simulación');
+};
+$('open').onclick = () => {
+  if (retryRequired('core')) {
+    record('Cola conserva operación sin alta confirmada');
+    render('corePending','Alta pendiente. Reintente Confirmar alta');
+  } else {
+    record('Core simulado confirmó alta única');
+    $('account').textContent = 'Cuenta ficticia FR-DEMO-' + String(request).padStart(3,'0');
+    render('completed','Apertura confirmada');
+  }
+};
+$('reset').onclick = () => {
+  retries.clear();
+  $('account').textContent = '';
+  $('log').replaceChildren();
+  render('new','Sin solicitud');
+};
+</script>
+</html>
